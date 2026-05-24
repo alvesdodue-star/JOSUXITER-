@@ -1,0 +1,495 @@
+<uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+<uses-permission android:name="android.permission.VIBRATE"/>
+
+<application>
+    <service android:name=".FloatingService" android:enabled="true" android:exported="false"/>
+</application><!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JOSUE XITER - Otimizador FF</title>
+    <style>
+        :root {
+            --bg-color: #0a0a0a;
+            --panel-bg: rgba(15, 15, 15, 0.95);
+            --primary-red: #ff0000;
+            --neon-glow: #ff0000;
+            --text-color: #ffffff;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Roboto, sans-serif;
+            user-select: none;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+        }
+
+        /* Mira no Centro da Tela */
+        #crosshair {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 12px;
+            height: 12px;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+            z-index: 9999;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        #crosshair::before, #crosshair::after {
+            content: '';
+            position: absolute;
+            background-color: var(--primary-red);
+            box-shadow: 0 0 5px var(--primary-red);
+        }
+        #crosshair::before { width: 2px; height: 12px; }
+        #crosshair::after { width: 12px; height: 2px; }
+
+        /* Widget Flutuante (Overlay) */
+        #floating-btn {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            width: 55px;
+            height: 55px;
+            background: radial-gradient(circle, #2a0000 0%, #0a0000 100%);
+            border: 2px solid var(--primary-red);
+            border-radius: 50%;
+            box-shadow: 0 0 15px var(--neon-glow);
+            cursor: move;
+            z-index: 10000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 12px;
+            color: #fff;
+            text-shadow: 0 0 5px var(--primary-red);
+        }
+
+        /* Container dos Painéis (Login e Menu) */
+        .panel-container {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 90%;
+            max-width: 400px;
+            background-color: var(--panel-bg);
+            border: 2px solid var(--primary-red);
+            border-radius: 20px;
+            box-shadow: 0 0 25px rgba(255, 0, 0, 0.4), inset 0 0 15px rgba(255, 0, 0, 0.2);
+            padding: 25px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            z-index: 999;
+        }
+
+        #login-panel { display: flex; }
+        #main-panel { display: none; }
+
+        .section-title {
+            color: var(--primary-red);
+            font-size: 14px;
+            font-weight: 900;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            margin-bottom: 5px;
+            text-shadow: 0 0 5px rgba(255, 0, 0, 0.5);
+        }
+
+        /* Inputs Pró do Login */
+        .input-group {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+        .input-group label {
+            font-size: 12px;
+            color: #888;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        .input-group input {
+            background: #111;
+            border: 1px solid #333;
+            padding: 12px;
+            border-radius: 8px;
+            color: #fff;
+            font-size: 14px;
+            outline: none;
+            transition: 0.3s;
+        }
+        .input-group input:focus {
+            border-color: var(--primary-red);
+            box-shadow: 0 0 8px rgba(255, 0, 0, 0.3);
+        }
+
+        /* Botão de Entrar */
+        .btn-login {
+            background: linear-gradient(90deg, #ff0000, #990000);
+            color: white;
+            border: none;
+            padding: 14px;
+            border-radius: 8px;
+            font-weight: bold;
+            text-transform: uppercase;
+            cursor: pointer;
+            letter-spacing: 1px;
+            box-shadow: 0 0 10px rgba(255, 0, 0, 0.3);
+            transition: 0.2s;
+        }
+        .btn-login:active { transform: scale(0.98); }
+
+        #error-msg {
+            color: var(--primary-red);
+            font-size: 13px;
+            text-align: center;
+            font-weight: 600;
+            display: none;
+        }
+
+        /* Container de Opções */
+        .option-box {
+            background: rgba(25, 25, 25, 0.6);
+            border: 1px solid rgba(255, 0, 0, 0.2);
+            border-radius: 12px;
+            padding: 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .option-info label {
+            font-size: 15px;
+            font-weight: 600;
+            display: block;
+        }
+        .option-info span {
+            font-size: 11px;
+            color: #888;
+        }
+
+        /* Switch Toggle (Vermelho) */
+        .switch {
+            position: relative;
+            display: inline-block;
+            width: 46px;
+            height: 24px;
+        }
+        .switch input { display: none; }
+        .slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-color: #333;
+            border-radius: 34px;
+            transition: .4s;
+            border: 1px solid #444;
+        }
+        .slider:before {
+            position: absolute;
+            content: "";
+            height: 16px;
+            width: 16px;
+            left: 3px;
+            bottom: 3px;
+            background-color: white;
+            border-radius: 50%;
+            transition: .4s;
+        }
+        input:checked + .slider {
+            background-color: var(--primary-red);
+            box-shadow: 0 0 10px var(--neon-glow);
+        }
+        input:checked + .slider:before { transform: translateX(22px); }
+
+        /* Seção da Mira */
+        .color-picker-container {
+            display: flex;
+            gap: 10px;
+            margin-top: 5px;
+        }
+        .color-dot {
+            width: 25px;
+            height: 25px;
+            border-radius: 50%;
+            cursor: pointer;
+            border: 2px solid transparent;
+        }
+        .color-dot.active { border-color: #fff; }
+
+        /* Mensagem da Caveira */
+        #skull-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100vw; height: 100vh;
+            background: rgba(0, 0, 0, 0.95);
+            z-index: 10001;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            animation: fadeIn 0.3s ease-in-out;
+        }
+        .skull-icon {
+            font-size: 100px;
+            animation: pulse 1.2s infinite;
+            text-shadow: 0 0 30px var(--primary-red);
+        }
+        .skull-text {
+            color: #fff;
+            font-size: 20px;
+            font-weight: bold;
+            margin-top: 15px;
+        }
+
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.15); text-shadow: 0 0 40px #ff0000; }
+            100% { transform: scale(1); }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="crosshair"></div>
+
+    <div id="floating-btn">JSX</div>
+
+    <div id="login-panel" class="panel-container">
+        <div style="text-align: center; border-bottom: 1px solid rgba(255,0,0,0.3); padding-bottom: 10px;">
+            <h2 style="color: #fff; font-size: 20px; font-weight: 800; letter-spacing: 1px;">JOSUE <span style="color: var(--primary-red);">PANEL</span></h2>
+            <p style="font-size: 10px; color: #666;">SISTEMA DE AUTENTICAÇÃO VIP</p>
+        </div>
+        
+        <div class="input-group">
+            <label>DIGITE A KEY</label>
+            <input type="text" id="input-key" placeholder="Insira sua Key..." autocomplete="off">
+        </div>
+
+        <div class="input-group">
+            <label>DIGITE A SENHA</label>
+            <input type="password" id="input-pass" placeholder="Insira sua Senha...">
+        </div>
+
+        <div id="error-msg">❌ CREDENCIAIS INCORRETAS!</div>
+
+        <button class="btn-login" onclick="verifyLogin()">Verificar Acesso</button>
+    </div>
+
+    <div id="main-panel" class="panel-container">
+        <div style="text-align: center; border-bottom: 1px solid rgba(255,0,0,0.3); padding-bottom: 10px;">
+            <h2 style="color: #fff; font-size: 20px; font-weight: 800; letter-spacing: 1px;">JOSUE <span style="color: var(--primary-red);">XITER</span></h2>
+            <p style="font-size: 10px; color: #666;">MOBILE OPTIMIZER PRO</p>
+        </div>
+
+        <div>
+            <div class="section-title">Diversos</div>
+            
+            <div class="option-box" style="margin-bottom: 10px;">
+                <div class="option-info">
+                    <label>ativar 120 FPS</label>
+                    <span>Desbloqueia taxa de quadros máxima</span>
+                </div>
+                <label class="switch">
+                    <input type="checkbox" class="opt-trigger">
+                    <span class="slider"></span>
+                </label>
+            </div>
+
+            <div class="option-box">
+                <div class="option-info">
+                    <label>ativar OTIMIZAÇÃO</label>
+                    <span>Reduz lag e limpa memória RAM</span>
+                </div>
+                <label class="switch">
+                    <input type="checkbox" class="opt-trigger">
+                    <span class="slider"></span>
+                </label>
+            </div>
+        </div>
+
+        <div>
+            <div class="section-title">Customizar Mira</div>
+            <div class="option-box">
+                <div class="option-info">
+                    <label>Cor da Mira Central</label>
+                    <span>Escolha a cor para destacar no Free Fire</span>
+                </div>
+                <div class="color-picker-container">
+                    <div class="color-dot active" style="background: #ff0000;" onclick="changeCrosshairColor('#ff0000', this)"></div>
+                    <div class="color-dot" style="background: #00ff00;" onclick="changeCrosshairColor('#00ff00', this)"></div>
+                    <div class="color-dot" style="background: #00ffff;" onclick="changeCrosshairColor('#00ffff', this)"></div>
+                    <div class="color-dot" style="background: #ffff00;" onclick="changeCrosshairColor('#ffff00', this)"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="skull-overlay">
+        <div class="skull-icon">☠️</div>
+        <div class="skull-text">Obrigado por usar<br><span style="color: var(--primary-red); font-size: 24px; font-weight: 900;">JOSUE XITER ☠️☠️☠️☠️</span></div>
+    </div>
+
+    <script>
+        let isUserLogged = false;
+        const loginPanel = document.getElementById('login-panel');
+        const mainPanel = document.getElementById('main-panel');
+        const errorMsg = document.getElementById('error-msg');
+
+        // Contexto de Áudio para gerar a risada via código
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        let audioCtx;
+
+        function verifyLogin() {
+            const userKey = document.getElementById('input-key').value.trim();
+            const userPass = document.getElementById('input-pass').value.trim();
+
+            if (userKey === "JOSUE" && userPass === "XITER") {
+                isUserLogged = true;
+                errorMsg.style.display = 'none';
+                loginPanel.style.display = 'none';
+                mainPanel.style.display = 'flex';
+                
+                // Ativa o áudio no primeiro clique por regras do navegador
+                if (!audioCtx) audioCtx = new AudioContext();
+            } else {
+                errorMsg.style.display = 'block';
+            }
+        }
+
+        // Função para gerar efeito sonoro de risada maléfica via frequências
+        function playEvilLaugh() {
+            try {
+                if (!audioCtx) audioCtx = new AudioContext();
+                let now = audioCtx.currentTime;
+                
+                // Cria sequências de pequenas notas rápidas descendo o tom (pique gargalhada)
+                for (let i = 0; i < 8; i++) {
+                    let osc = audioCtx.createOscillator();
+                    let gain = audioCtx.createGain();
+                    
+                    osc.type = 'sawtooth'; // Som mais agressivo/eletrônico
+                    osc.frequency.setValueAtTime(150 - (i * 12), now + (i * 0.12)); 
+                    
+                    // Efeito trêmulo na risada
+                    osc.frequency.linearRampToValueAtTime(80, now + (i * 0.12) + 0.1);
+                    
+                    gain.gain.setValueAtTime(0.15, now + (i * 0.12));
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + (i * 0.12) + 0.12);
+                    
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    
+                    osc.start(now + (i * 0.12));
+                    osc.stop(now + (i * 0.12) + 0.12);
+                }
+            } catch(e) { console.log("Áudio não suportado"); }
+        }
+
+        // Função para falar "Fusão ATIVADA"
+        function speakActivation() {
+            if ('speechSynthesis' in window) {
+                const utterance = new SpeechSynthesisUtterance("Fusão ATIVADA");
+                utterance.lang = "pt-BR";
+                utterance.rate = 0.85; // Voz um pouco mais arrastada/imponente
+                utterance.pitch = 0.6; // Voz mais grave estilo monstro/robô
+                window.speechSynthesis.speak(utterance);
+            }
+        }
+
+        // Lógica do Botão Flutuante (Arrastar)
+        const floatingBtn = document.getElementById('floating-btn');
+        let isDragging = false;
+        let currentX, currentY, initialX, initialY;
+        let xOffset = 0, yOffset = 0;
+
+        floatingBtn.addEventListener('touchstart', dragStart, false);
+        floatingBtn.addEventListener('touchend', dragEnd, false);
+        floatingBtn.addEventListener('touchmove', drag, false);
+
+        function dragStart(e) {
+            if (e.type === 'touchstart') {
+                initialX = e.touches[0].clientX - xOffset;
+                initialY = e.touches[0].clientY - yOffset;
+            }
+            if (e.target === floatingBtn) { isDragging = true; }
+        }
+        function dragEnd() { initialX = xOffset; initialY = yOffset; isDragging = false; }
+        function drag(e) {
+            if (isDragging) {
+                e.preventDefault();
+                currentX = e.touches[0].clientX - initialX;
+                currentY = e.touches[0].clientY - initialY;
+                xOffset = currentX; yOffset = currentY;
+                setTranslate(currentX, currentY, floatingBtn);
+            }
+        }
+        function setTranslate(xPos, yPos, el) { el.style.transform = `translate3d(${xPos}px, ${yPos}px, 0)`; }
+
+        floatingBtn.addEventListener('click', () => {
+            if (!isDragging) {
+                const activePanel = isUserLogged ? mainPanel : loginPanel;
+                activePanel.style.display = activePanel.style.display === 'none' ? 'flex' : 'none';
+            }
+        });
+
+        function changeCrosshairColor(color, element) {
+            document.styleSheets[0].addRule('#crosshair::before', `background-color: ${color} !important; box-shadow: 0 0 5px ${color};`);
+            document.styleSheets[0].addRule('#crosshair::after', `background-color: ${color} !important; box-shadow: 0 0 5px ${color};`);
+            document.querySelectorAll('.color-dot').forEach(dot => dot.classList.remove('active'));
+            element.classList.add('active');
+            
+            // Vibra rápido ao mudar a cor da mira também
+            if (navigator.vibrate) navigator.vibrate(30);
+        }
+
+        // Lógica dos Switches + Vibração + Sons da Caveira
+        const triggers = document.querySelectorAll('.opt-trigger');
+        const skullOverlay = document.getElementById('skull-overlay');
+
+        triggers.forEach(trigger => {
+            trigger.addEventListener('change', function() {
+                if(this.checked) {
+                    // 1. Faz o celular vibrar (padrão forte: 200 milissegundos)
+                    if (navigator.vibrate) {
+                        navigator.vibrate(200); 
+                    }
+
+                    // 2. Dispara os efeitos de áudio
+                    playEvilLaugh();
+                    setTimeout(() => {
+                        speakActivation();
+                    }, 400); // Fala logo após o início da risada
+
+                    // 3. Sobe a animação visual da Caveira
+                    skullOverlay.style.display = 'flex';
+                    
+                    setTimeout(() => {
+                        skullOverlay.style.animation = 'fadeIn 0.3s ease-in-out reverse';
+                        setTimeout(() => {
+                            skullOverlay.style.display = 'none';
+                            skullOverlay.style.animation = 'fadeIn 0.3s ease-in-out';
+                        }, 250);
+                    }, 2800);
+                }
+            });
+        });
+    </script>
+</body>
+</html>
